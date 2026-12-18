@@ -21,6 +21,9 @@
         '/parameters/network': wrap({
             asyncComponent: () => import('./parameters/Network.svelte'),
         }),
+        '/parameters/cryptography': wrap({
+            asyncComponent: () => import('./parameters/Cryptography.svelte'),
+        }),
         '/parameters/ssh': wrap({
             asyncComponent: () => import('./parameters/Ssh.svelte'),
         }),
@@ -34,6 +37,12 @@
         '/parameters/installation-counter': wrap({
             asyncComponent: () =>
                 import('./parameters/InstallationCounter.svelte'),
+        }),
+        '/gitops': wrap({
+            asyncComponent: () => import('./GitopsSettings.svelte'),
+        }),
+        '/gitops/schema': wrap({
+            asyncComponent: () => import('./GitopsSchema.svelte'),
         }),
         '/ldap-servers': wrap({
             asyncComponent: () => import('./ldap/LdapServers.svelte'),
@@ -79,8 +88,16 @@
             href: '/config/parameters/ssh',
         },
         {
+            title: 'Cryptography',
+            href: '/config/parameters/cryptography',
+        },
+        {
             title: 'Network',
             href: '/config/parameters/network',
+        },
+        {
+            title: 'GitOps',
+            href: '/config/gitops',
         },
         {
             title: 'Secret backends',

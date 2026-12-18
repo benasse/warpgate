@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Badge } from '@sveltestrap/sveltestrap'
     import NavListItem from 'common/NavListItem.svelte'
+    import OnboardingHint from 'common/OnboardingHint.svelte'
     import { TARGET_KIND_LABELS } from 'common/targetKinds'
     import { TargetKind } from 'gateway/lib/api'
 
@@ -19,11 +20,11 @@
         },
         {
             value: TargetKind.MySql,
-            description: 'Expose access to a database server',
+            description: 'Expose access to a MySQL database server',
         },
         {
             value: TargetKind.Postgres,
-            description: 'Expose access to a database server',
+            description: 'Expose access to a PostgreSQL database server',
         },
         {
             value: TargetKind.Kubernetes,
@@ -32,11 +33,11 @@
         },
         {
             value: TargetKind.Vnc,
-            description: 'Access a remote desktop in the browser',
+            description: 'Expose access to a remote desktop',
         },
         {
             value: TargetKind.Rdp,
-            description: 'Access a Windows remote desktop in the browser',
+            description: 'Expose access to a Windows remote desktop',
         },
     ]
 </script>
@@ -45,6 +46,11 @@
     <div class="page-summary-bar">
         <h1>add a target</h1>
     </div>
+
+    <OnboardingHint>
+        Choose the type of the service on your network that you want to expose
+        through Warpgate
+    </OnboardingHint>
 
     <div class="narrow-page">
         {#each kinds as kind (kind.value)}

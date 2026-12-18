@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use config::{Config, File, FileFormat};
 use notify::{RecursiveMode, Watcher, recommended_watcher};
 use tokio::sync::{Mutex, mpsc, watch};
 use tracing::{error, info};
@@ -13,18 +12,13 @@ use warpgate_common::{
 pub fn load_config(params: &GlobalParams, secure: bool) -> Result<WarpgateConfig> {
     clear_config_warnings();
 
-    let mut store: yaml_serde::Value = Config::builder()
-        .add_source(File::new(
-            params
-                .config_path()
-                .to_str()
-                .context("Invalid config path")?,
-            FileFormat::Yaml,
-        ))
-        .build()
-        .context("Could not load config")?
-        .try_deserialize()
-        .context("Could not parse YAML")?;
+    let text = std::fs::read_to_string(params.config_path()).context("Could not load config")?;
+    let mut store: yaml_serde::Value =
+        match yaml_serde::from_str(&text).context("Could not parse YAML")? {
+            // An empty file loads as an empty config, not as null.
+            yaml_serde::Value::Null => yaml_serde::Value::Mapping(yaml_serde::Mapping::default()),
+            value => value,
+        };
 
     if secure && params.should_secure_files() {
         secure_file(params.config_path()).context("Could not secure config")?;
@@ -127,6 +121,19 @@ fn check_and_migrate_config(store: &mut yaml_serde::Value) {
                 ));
                 ssh.insert(key, Value::String(humantime));
             }
+
+            for option in [
+                "inactivity_timeout",
+                "keepalive_interval",
+                "target_handshake_timeout",
+                "host_key_verification",
+            ] {
+                if ssh.contains_key(option) {
+                    emit_config_warning(format!(
+                        "The `ssh.{option}` config option is deprecated. Its value has been imported into the database, you can remove it from the file."
+                    ));
+                }
+            }
         }
 
         if store.get("recordings").is_some() {
@@ -181,7 +188,7 @@ pub async fn watch_config(
                 }
             }
 
-            match load_config(&params, false) {
+            match load_config(&params, true) {
                 Ok(new_config) => {
                     *(config.lock().await) = new_config.clone();
                     let _ = tx2.send(new_config);
@@ -217,7 +224,7 @@ mod tests {
         let (store, ignored) = deserialize_store_collecting_ignored(value).unwrap();
         assert!(ignored.is_empty(), "unexpected ignored keys: {ignored:?}");
         assert_eq!(store.ssh.keepalive_interval, Some(Duration::from_secs(90)));
-        assert_eq!(store.ssh.inactivity_timeout, Duration::from_secs(300));
+        assert_eq!(store.ssh.inactivity_timeout, Some(Duration::from_secs(300)));
     }
 
     #[test]

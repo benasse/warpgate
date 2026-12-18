@@ -1,4 +1,5 @@
-#![feature(once_cell_try)]
+#![cfg_attr(feature = "openssl-tls", feature(once_cell_try))]
+#![recursion_limit = "256"]
 //! In-workspace RDP integration for Warpgate.
 //!
 //! [`client`] drives IronRDP against a target host; [`server`] runs IronRDP's server state
@@ -19,7 +20,7 @@ use futures::future::BoxFuture;
 pub use server::bind_server;
 use tokio::sync::mpsc::{channel, unbounded_channel};
 use tracing::{Instrument, error, info_span};
-use warpgate_common::{ListenEndpoint, Protocol, SecretResolver, TargetRdpOptions, WarpgateError};
+use warpgate_common::{ListenEndpoint, Protocol, SecretResolver, TargetRdpOptions};
 use warpgate_core::{
     AdmittedTarget, DESKTOP_INPUT_CHANNEL_CAPACITY, DesktopClientHandles, DesktopEvent,
     DesktopInput, DesktopState, LogonState, ProtocolServer, Services,
@@ -58,11 +59,7 @@ impl ProtocolServer for RdpProtocolServer {
             .into_iter()
             .next()
             .context("RDP requires a TLS certificate and key")?;
-        let cert_pem = String::from_utf8(certificate_and_key.certificate.bytes().to_vec())
-            .context("RDP TLS certificate is not valid UTF-8 PEM")?;
-        let key_pem = String::from_utf8(certificate_and_key.private_key.bytes().to_vec())
-            .context("RDP TLS private key is not valid UTF-8 PEM")?;
-        bind_server(self.services, address, proxy_protocol, cert_pem, key_pem).await
+        bind_server(self.services, address, proxy_protocol, certificate_and_key).await
     }
 
     fn name(&self) -> &'static str {
@@ -81,7 +78,7 @@ pub fn connect(
     admitted: AdmittedTarget<TargetRdpOptions>,
     size: (u16, u16),
     secrets: Arc<dyn SecretResolver>,
-) -> Result<DesktopClientHandles, WarpgateError> {
+) -> DesktopClientHandles {
     let target_session_id = admitted.id();
     let (user_info, target) = admitted.into_approved().into_parts();
     let (target, mut options) = target.into_parts();
@@ -124,7 +121,8 @@ pub fn connect(
             )
             .await
             {
-                let _ = event_tx.send(DesktopEvent::backend_error(&error)).await;
+                let error = Arc::new(error);
+                let _ = event_tx.send(DesktopEvent::Error(error.clone())).await;
                 error!("RDP client failed: {:#}", anyhow::Error::from(error));
             }
             let _ = event_tx
@@ -134,10 +132,10 @@ pub fn connect(
         .instrument(span),
     );
 
-    Ok(DesktopClientHandles {
+    DesktopClientHandles {
         event_rx,
         input_tx,
         abort_tx,
         logon_state: sign_in,
-    })
+    }
 }

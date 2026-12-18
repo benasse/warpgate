@@ -19,10 +19,10 @@
         /** Bind to keep script-level access to the loaded parameters. */
         parameters?: ParameterValues
         /**
-         * Extra fields merged into the update request on save. Untyped
-         * because the generated model can't express `null` as "clear".
+         * The parameters that this page edits. Nothing else is saved: the
+         * page's copy of the rest may be stale.
          */
-        extraUpdate?: () => Record<string, unknown>
+        fields: (keyof ParameterValues)[]
         onsaved?: () => Promise<void> | void
         /** Sections; call `refreshValidity` after programmatic value changes. */
         children: Snippet<
@@ -33,7 +33,7 @@
     let {
         title,
         parameters = $bindable(),
-        extraUpdate,
+        fields,
         onsaved,
         children,
     }: Props = $props()
@@ -64,26 +64,13 @@
         if (!parameters) return
         updateError = undefined
         try {
-            // Cleared nullable fields must be sent as explicit null: undefined
-            // is dropped by JSON.stringify, so the server keeps the old value.
-            const parameterUpdate = {
-                ...parameters,
-                rateLimitBytesPerSecond:
-                    parameters.rateLimitBytesPerSecond ?? null,
-                ticketMaxDurationSeconds:
-                    parameters.ticketMaxDurationSeconds ?? null,
-                ticketMaxUses: parameters.ticketMaxUses ?? null,
-                maxApiTokenDurationSeconds:
-                    parameters.maxApiTokenDurationSeconds ?? null,
-                webAuthMaxAgeSeconds: parameters.webAuthMaxAgeSeconds ?? null,
-                webApprovalGracePeriodSeconds:
-                    parameters.webApprovalGracePeriodSeconds ?? null,
-                adminApprovalTimeoutSeconds:
-                    parameters.adminApprovalTimeoutSeconds ?? null,
-                adminApprovalGracePeriodSeconds:
-                    parameters.adminApprovalGracePeriodSeconds ?? null,
-                ...extraUpdate?.(),
-            } as unknown as ParameterUpdate
+            const loaded = parameters
+            // A cleared nullable field is sent as an explicit null. undefined
+            // is dropped by JSON.stringify, and the server would keep the
+            // old value
+            const parameterUpdate = Object.fromEntries(
+                fields.map(field => [field, loaded[field] ?? null]),
+            ) as unknown as ParameterUpdate
             await api.updateParameters({ parameterUpdate })
             await onsaved?.()
             await reloadServerInfo()
